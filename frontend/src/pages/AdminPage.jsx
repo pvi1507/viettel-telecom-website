@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { Plus, Trash2, RefreshCw } from "lucide-react";
 import { productApi } from "../api/productApi";
-import { orderApi } from "../api/orderApi";
 import useAuth from "../hooks/useAuth";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
@@ -18,7 +17,6 @@ const blank = {
 export default function AdminPage() {
   const { user } = useAuth();
   const [products, setProducts] = useState([]),
-    [orders, setOrders] = useState([]),
     [categories, setCategories] = useState([]),
     [loading, setLoading] = useState(true),
     [open, setOpen] = useState(false),
@@ -26,14 +24,14 @@ export default function AdminPage() {
     [form, setForm] = useState(blank);
   const load = async () => {
     setLoading(true);
+
     try {
-      const [p, o, c] = await Promise.all([
+      const [p, c] = await Promise.all([
         productApi.list({ limit: 50 }),
-        orderApi.all(),
         productApi.categories(),
       ]);
+
       setProducts(p.data.items);
-      setOrders(o.data);
       setCategories(c.data);
     } catch (e) {
       toast.error(
@@ -97,15 +95,6 @@ export default function AdminPage() {
       load();
     } catch (e) {
       toast.error(e.response?.data?.message || "Không thể xóa sản phẩm");
-    }
-  };
-  const setStatus = async (id, status) => {
-    try {
-      await orderApi.updateStatus(id, status);
-      toast.success("Đã cập nhật đơn hàng");
-      load();
-    } catch (e) {
-      toast.error(e.response?.data?.message || "Không thể cập nhật");
     }
   };
   return (
@@ -178,59 +167,6 @@ export default function AdminPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
-          </section>
-          <section className="mt-8 rounded-2xl border p-5 sm:p-7">
-            <h2 className="text-xl font-black">
-              Quản lý đơn hàng ({orders.length})
-            </h2>
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left text-sm">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="p-3">Mã đơn</th>
-                    <th className="p-3">Khách hàng</th>
-                    <th className="p-3">Ngày đặt</th>
-                    <th className="p-3">Tổng tiền</th>
-                    <th className="p-3">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orders.map((o) => (
-                    <tr key={o.id} className="border-b last:border-0">
-                      <td className="p-3 font-bold">#{o.id}</td>
-                      <td className="p-3">
-                        {o.fullName}
-                        <div className="text-xs text-slate-400">{o.email}</div>
-                      </td>
-                      <td className="p-3">
-                        {new Date(o.createdAt).toLocaleDateString("vi-VN")}
-                      </td>
-                      <td className="p-3">
-                        {Number(o.totalAmount).toLocaleString("vi-VN")}₫
-                      </td>
-                      <td className="p-3">
-                        <select
-                          value={o.status}
-                          onChange={(e) => setStatus(o.id, e.target.value)}
-                          className="rounded-lg border px-2 py-2"
-                        >
-                          <option value="pending">Chờ xác nhận</option>
-                          <option value="confirmed">Đã xác nhận</option>
-                          <option value="shipping">Đang giao</option>
-                          <option value="completed">Hoàn tất</option>
-                          <option value="cancelled">Đã hủy</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!orders.length && (
-                <p className="p-6 text-center text-slate-500">
-                  Chưa có đơn hàng.
-                </p>
-              )}
             </div>
           </section>
         </>

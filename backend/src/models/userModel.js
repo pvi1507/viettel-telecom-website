@@ -1,31 +1,66 @@
-const { getPool, sql } = require('../config/db');
+const User = require("./mongo/User");
+const { getNextId } = require("./counterHelper");
 
+// Tìm tài khoản theo email (cần lấy cả password để đăng nhập)
 async function findByEmail(email) {
-  const r = await getPool().request().input('email', sql.NVarChar(150), email).query('SELECT id,fullName,email,password,phone,role,createdAt FROM dbo.Users WHERE email=@email');
-  return r.recordset[0] || null;
+  return await User.findOne({
+    email: email.trim().toLowerCase(),
+  })
+    .select("+password")
+    .lean();
 }
 
+// Tìm tài khoản theo ID dạng số
 async function findById(id) {
-  const r = await getPool().request().input('id', sql.Int, id).query('SELECT id,fullName,email,phone,role,createdAt FROM dbo.Users WHERE id=@id');
-  return r.recordset[0] || null;
+  return await User.findOne({
+    id: Number(id),
+  })
+    .select("-password -otp -otpExpires")
+    .lean();
 }
 
+// Tạo tài khoản mới
 async function create({ fullName, email, password, phone }) {
-  const r = await getPool().request()
-    .input('fullName', sql.NVarChar(100), fullName)
-    .input('email', sql.NVarChar(150), email)
-    .input('password', sql.NVarChar(255), password)
-    .input('phone', sql.NVarChar(15), phone || null)
-    .query('INSERT INTO dbo.Users(fullName,email,password,phone) OUTPUT INSERTED.id,INSERTED.fullName,INSERTED.email,INSERTED.phone,INSERTED.role,INSERTED.createdAt VALUES(@fullName,@email,@password,@phone)');
-  return r.recordset[0];
+  const id = await getNextId("users");
+
+  const user = await User.create({
+    id,
+    fullName,
+    email: email.trim().toLowerCase(),
+    password,
+    phone: phone || null,
+  });
+
+  // Trả về thông tin an toàn, không trả password
+  return {
+    id: user.id,
+    fullName: user.fullName,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    createdAt: user.createdAt,
+  };
 }
 
+// Cập nhật mật khẩu
 async function updatePassword(email, newPasswordHash) {
-  await getPool().request()
-    .input('email', sql.NVarChar(150), email)
-    .input('password', sql.NVarChar(255), newPasswordHash)
-    .query('UPDATE dbo.Users SET password=@password WHERE email=@email');
+  const result = await User.updateOne(
+    {
+      email: email.trim().toLowerCase(),
+    },
+    {
+      $set: {
+        password: newPasswordHash,
+      },
+    },
+  );
+
+  return result.modifiedCount > 0;
 }
 
-// Đã thêm updatePassword vào đây
-module.exports = { findByEmail, findById, create, updatePassword };
+module.exports = {
+  findByEmail,
+  findById,
+  create,
+  updatePassword,
+};

@@ -1,4 +1,56 @@
-const {getPool,sql}=require('../config/db');
-async function all(){const r=await getPool().request().query('SELECT c.id,c.name,c.slug,c.description,COUNT(p.id) productCount FROM dbo.Categories c LEFT JOIN dbo.Products p ON p.categoryId=c.id GROUP BY c.id,c.name,c.slug,c.description ORDER BY c.id');return r.recordset;}
-async function create({name,slug,description}){const r=await getPool().request().input('name',sql.NVarChar(100),name).input('slug',sql.NVarChar(100),slug).input('description',sql.NVarChar(500),description||null).query('INSERT INTO dbo.Categories(name,slug,description) OUTPUT INSERTED.* VALUES(@name,@slug,@description)');return r.recordset[0];}
-module.exports={all,create};
+const Category = require("./mongo/Category");
+const Product = require("./mongo/Product");
+const { getNextId } = require("./counterHelper");
+
+// Lấy danh sách danh mục và số lượng sản phẩm
+async function all() {
+  const categories = await Category.aggregate([
+    {
+      $lookup: {
+        from: Product.collection.collectionName,
+        localField: "id",
+        foreignField: "categoryId",
+        as: "products",
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        id: 1,
+        name: 1,
+        slug: 1,
+        description: 1,
+        productCount: { $size: "$products" },
+      },
+    },
+    {
+      $sort: { id: 1 },
+    },
+  ]);
+
+  return categories;
+}
+
+// Tạo danh mục mới
+async function create({ name, slug, description }) {
+  const id = await getNextId("categories");
+
+  const category = await Category.create({
+    id,
+    name,
+    slug,
+    description: description || null,
+  });
+
+  return {
+    id: category.id,
+    name: category.name,
+    slug: category.slug,
+    description: category.description,
+  };
+}
+
+module.exports = {
+  all,
+  create,
+};

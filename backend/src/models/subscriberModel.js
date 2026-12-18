@@ -1,41 +1,51 @@
-const { getPool, sql } = require("../config/db");
+const SubscriberNumber = require("./mongo/SubscriberNumber");
+const PackageRegistration = require("./mongo/PackageRegistration");
+const Product = require("./mongo/Product");
+const { getNextId } = require("./counterHelper");
 
+// Tìm thuê bao theo số điện thoại
 async function findSubscriber(phone) {
-  const pool = getPool();
-
-  const result = await pool.request().input("phone", sql.NVarChar(10), phone)
-    .query(`
-      SELECT id, phone, fullName, status
-      FROM dbo.SubscriberNumbers
-      WHERE phone = @phone
-    `);
-
-  return result.recordset[0] || null;
+    return await SubscriberNumber.findOne({
+            phone: String(phone).trim(),
+        })
+        .select("id phone fullName status")
+        .lean();
 }
 
+// Đăng ký gói cước
 async function registerPackage(phone, productId) {
-  const pool = getPool();
+    const normalizedPhone = String(phone).trim();
+    const numericProductId = Number(productId);
 
-  const result = await pool
-    .request()
-    .input("phone", sql.NVarChar(10), phone)
-    .input("productId", sql.Int, productId).query(`
-      INSERT INTO dbo.PackageRegistrations
-        (phone, productId, status)
-      OUTPUT
-        INSERTED.id,
-        INSERTED.phone,
-        INSERTED.productId,
-        INSERTED.status,
-        INSERTED.createdAt
-      VALUES
-        (@phone, @productId, 'success')
-    `);
+    // Kiểm tra sản phẩm có tồn tại
+    const product = await Product.findOne({
+        id: numericProductId,
+    }).lean();
 
-  return result.recordset[0];
+    if (!product) {
+        throw new Error("Gói cước hoặc sản phẩm không tồn tại");
+    }
+
+    // Tạo ID tự tăng
+    const id = await getNextId("packageregistrations");
+
+    const registration = await PackageRegistration.create({
+        id,
+        phone: normalizedPhone,
+        productId: numericProductId,
+        status: "success",
+    });
+
+    return {
+        id: registration.id,
+        phone: registration.phone,
+        productId: registration.productId,
+        status: registration.status,
+        createdAt: registration.createdAt,
+    };
 }
 
 module.exports = {
-  findSubscriber,
-  registerPackage,
+    findSubscriber,
+    registerPackage,
 };
